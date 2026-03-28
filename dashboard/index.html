@@ -1,0 +1,173 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Smart Irrigation Dashboard</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: "Segoe UI", system-ui, sans-serif; background: #0d1117; color: #c9d1d9; min-height: 100vh; }
+    header { background: linear-gradient(135deg, #161b22 0%, #1a2332 100%); border-bottom: 1px solid #30363d; padding: 18px 32px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
+    .header-left { display: flex; align-items: center; gap: 14px; }
+    .header-icon { font-size: 2rem; }
+    header h1 { font-size: 1.35rem; font-weight: 700; color: #f0f6fc; }
+    header p  { font-size: 0.8rem; color: #8b949e; margin-top: 2px; }
+    .header-right { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
+    #refresh-indicator { display: flex; align-items: center; gap: 7px; font-size: 0.82rem; color: #8b949e; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; background: #3fb950; animation: pulse 2s infinite; }
+    .dot.error { background: #f85149; animation: none; }
+    @keyframes pulse { 0%,100% { opacity:1; transform:scale(1); } 50% { opacity:.5; transform:scale(1.3); } }
+    #countdown { font-size: 0.82rem; color: #8b949e; background: #21262d; padding: 4px 10px; border-radius: 12px; }
+    .stats-bar { display: grid; grid-template-columns: repeat(5, 1fr); gap: 1px; background: #21262d; border-bottom: 1px solid #30363d; }
+    .stat-card { background: #161b22; padding: 14px 20px; display: flex; flex-direction: column; gap: 4px; transition: background 0.2s; }
+    .stat-card:hover { background: #1c2333; }
+    .stat-label { font-size: 0.72rem; color: #8b949e; text-transform: uppercase; letter-spacing: .06em; }
+    .stat-value { font-size: 1.6rem; font-weight: 700; color: #f0f6fc; line-height: 1.1; }
+    .stat-unit  { font-size: 0.75rem; color: #8b949e; }
+    .stat-meta  { font-size: 0.72rem; color: #6e7681; margin-top: 2px; }
+    .stat-badge { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
+    main { padding: 24px 32px; display: grid; grid-template-columns: repeat(auto-fill, minmax(460px, 1fr)); gap: 20px; }
+    .chart-card { background: #161b22; border: 1px solid #30363d; border-radius: 12px; padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+    .chart-header { display: flex; align-items: center; justify-content: space-between; }
+    .chart-title { display: flex; align-items: center; gap: 10px; font-size: 0.95rem; font-weight: 600; color: #f0f6fc; }
+    .chart-title-dot { width: 12px; height: 12px; border-radius: 50%; }
+    .chart-stats { display: flex; gap: 16px; font-size: 0.75rem; color: #8b949e; }
+    .chart-stats span { display: flex; flex-direction: column; align-items: flex-end; }
+    .chart-stats strong { color: #c9d1d9; font-size: 0.85rem; }
+    .chart-wrap { position: relative; height: 200px; }
+    footer { background: #161b22; border-top: 1px solid #30363d; padding: 10px 32px; display: flex; align-items: center; justify-content: space-between; font-size: 0.77rem; color: #6e7681; flex-wrap: wrap; gap: 8px; }
+    #status-msg { color: #8b949e; }
+    @media (max-width: 768px) { header { padding: 14px 16px; } main { padding: 16px; grid-template-columns: 1fr; gap: 14px; } .stats-bar { grid-template-columns: repeat(3, 1fr); } .chart-wrap { height: 160px; } footer { padding: 10px 16px; } }
+    @media (max-width: 480px) { .stats-bar { grid-template-columns: repeat(2, 1fr); } }
+  </style>
+</head>
+<body>
+<header>
+  <div class="header-left">
+    <span class="header-icon">&#x1F331;</span>
+    <div>
+      <h1>Smart Irrigation Management</h1>
+      <p>Fog Computing &amp; AWS Cloud Backend &mdash; eu-west-1 (Ireland)</p>
+    </div>
+  </div>
+  <div class="header-right">
+    <div id="refresh-indicator">
+      <div class="dot" id="live-dot"></div>
+      <span>Live</span>
+    </div>
+    <div id="countdown">Next refresh: <span id="timer">10</span>s</div>
+  </div>
+</header>
+<div class="stats-bar" id="stats-bar"></div>
+<main id="charts-grid"></main>
+<footer>
+  <span id="status-msg">Connecting to fog backend&hellip;</span>
+  <span id="last-updated">&ndash;</span>
+</footer>
+<script>
+  const API_BASE   = "https://2f4llkh7jf.execute-api.eu-west-1.amazonaws.com/prod";
+  const REFRESH_MS = 10000;
+  const MAX_POINTS = 60;
+
+  const SENSORS = {
+    TEMPERATURE: { label: "Temperature", unit: "\u00b0C",  color: "#ff6b6b", icon: "&#x1F321;&#xFE0F;" },
+    HUMIDITY:    { label: "Humidity",    unit: "%",        color: "#4fc3f7", icon: "&#x1F4A7;" },
+    AIR_QUALITY: { label: "Air Quality", unit: "AQI",      color: "#81c784", icon: "&#x1F32C;&#xFE0F;" },
+    MOTION:      { label: "Motion",      unit: "",         color: "#ffb74d", icon: "&#x1F3C3;" },
+    LIGHT:       { label: "Light",       unit: "Lux",      color: "#fff176", icon: "&#x2600;&#xFE0F;" },
+  };
+
+  const charts = {}, histories = {};
+  for (const k of Object.keys(SENSORS)) histories[k] = [];
+
+  function buildDOM() {
+    const statsBar   = document.getElementById("stats-bar");
+    const chartsGrid = document.getElementById("charts-grid");
+    for (const [type, meta] of Object.entries(SENSORS)) {
+      const card = document.createElement("div");
+      card.className = "stat-card"; card.id = "stat-" + type;
+      card.innerHTML =
+        "<div class=\"stat-label\"><span class=\"stat-badge\" style=\"background:" + meta.color + "\"></span>" + meta.icon + " " + meta.label + "</div>" +
+        "<div class=\"stat-value\" id=\"sv-" + type + "\">&ndash;</div>" +
+        "<div class=\"stat-unit\">" + meta.unit + "</div>" +
+        "<div class=\"stat-meta\" id=\"sm-" + type + "\">Waiting for data&hellip;</div>";
+      statsBar.appendChild(card);
+
+      const cc = document.createElement("div");
+      cc.className = "chart-card";
+      cc.innerHTML =
+        "<div class=\"chart-header\">" +
+          "<div class=\"chart-title\"><div class=\"chart-title-dot\" style=\"background:" + meta.color + "\"></div>" + meta.icon + " " + meta.label + " <small style=\"color:#6e7681;font-weight:400\">" + (meta.unit ? "(" + meta.unit + ")" : "") + "</small></div>" +
+          "<div class=\"chart-stats\">" +
+            "<span>Min<strong id=\"cmin-" + type + "\">&ndash;</strong></span>" +
+            "<span>Avg<strong id=\"cavg-" + type + "\">&ndash;</strong></span>" +
+            "<span>Max<strong id=\"cmax-" + type + "\">&ndash;</strong></span>" +
+          "</div></div>" +
+        "<div class=\"chart-wrap\"><canvas id=\"chart-" + type + "\"></canvas></div>";
+      chartsGrid.appendChild(cc);
+
+      const ctx = document.getElementById("chart-" + type).getContext("2d");
+      charts[type] = new Chart(ctx, {
+        type: "line",
+        data: { labels: [], datasets: [{ label: meta.label, data: [], borderColor: meta.color, backgroundColor: meta.color + "22", borderWidth: 2, pointRadius: 2, pointHoverRadius: 5, fill: true, tension: 0.4 }] },
+        options: {
+          responsive: true, maintainAspectRatio: false, animation: { duration: 300 },
+          plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => c.parsed.y + " " + meta.unit } } },
+          scales: {
+            x: { ticks: { color: "#6e7681", maxTicksLimit: 8, maxRotation: 0 }, grid: { color: "#21262d" } },
+            y: { ticks: { color: "#6e7681" }, grid: { color: "#21262d" } }
+          }
+        }
+      });
+    }
+  }
+
+  async function fetchAndUpdate() {
+    const dot = document.getElementById("live-dot");
+    try {
+      const resp = await fetch(API_BASE + "/dashboard", { headers: { "Accept": "application/json" } });
+      if (!resp.ok) throw new Error("HTTP " + resp.status);
+      const data = await resp.json();
+      const sd = data.sensors || {};
+      for (const [type, meta] of Object.entries(SENSORS)) {
+        const si = sd[type] || {}, readings = si.readings || [];
+        for (const r of readings) {
+          const ts = r.timestamp.substring(11, 19);
+          const val = type === "MOTION" ? (r.value > 0 ? 1 : 0) : r.value;
+          const arr = histories[type];
+          if (!arr.length || arr[arr.length-1].x !== ts) arr.push({ x: ts, y: val });
+        }
+        if (histories[type].length > MAX_POINTS) histories[type].splice(0, histories[type].length - MAX_POINTS);
+        charts[type].data.labels = histories[type].map(p => p.x);
+        charts[type].data.datasets[0].data = histories[type].map(p => p.y);
+        charts[type].update("none");
+        const v = si.latest != null ? si.latest : "&ndash;";
+        document.getElementById("sv-" + type).textContent = type === "MOTION" ? (v > 0 ? "Detected" : "Clear") : v;
+        document.getElementById("sm-" + type).textContent = si.count ? si.count + " readings in window" : "No data";
+        document.getElementById("cmin-" + type).textContent = si.min != null ? si.min : "-";
+        document.getElementById("cavg-" + type).textContent = si.avg != null ? si.avg : "-";
+        document.getElementById("cmax-" + type).textContent = si.max != null ? si.max : "-";
+      }
+      dot.className = "dot";
+      document.getElementById("status-msg").textContent = "Connected \u2014 receiving fog node data";
+      document.getElementById("last-updated").textContent = "Last updated: " + new Date().toLocaleTimeString();
+    } catch (err) {
+      dot.className = "dot error";
+      document.getElementById("status-msg").textContent = "Error: " + err.message;
+    }
+  }
+
+  let remaining = REFRESH_MS / 1000;
+  function tickCountdown() {
+    remaining--;
+    document.getElementById("timer").textContent = remaining;
+    if (remaining <= 0) { remaining = REFRESH_MS / 1000; fetchAndUpdate(); }
+  }
+
+  buildDOM();
+  fetchAndUpdate();
+  setInterval(tickCountdown, 1000);
+</script>
+</body>
+</html>

@@ -1,0 +1,218 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  Smart Irrigation Management using Fog Computing
+  Scalable IoT backend on AWS (eu-west-1)
+  Architecture: API Gateway → Lambda → SQS → Lambda → DynamoDB
+                API Gateway GET /dashboard → Lambda → DynamoDB
+                S3 Static Dashboard
+
+Globals:
+  Function:
+    Runtime: python3.11
+    Timeout: 30
+    MemorySize: 256
+    Environment:
+      Variables:
+        TABLE_NAME: !Ref SensorDataTable
+        QUEUE_URL:  !Ref SensorQueue
+
+# ===========================================================================
+# Resources
+# ===========================================================================
+Resources:
+
+  # -------------------------------------------------------------------------
+  # DynamoDB – sensor readings store
+  # -------------------------------------------------------------------------
+  SensorDataTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: IrrigationSensorData
+      BillingMode: PAY_PER_REQUEST       # Auto-scales, no capacity planning
+      AttributeDefinitions:
+        - AttributeName: sensor_type
+          AttributeType: S
+        - AttributeName: timestamp
+          AttributeType: S
+      KeySchema:
+        - AttributeName: sensor_type     # Partition key – one per sensor type
+          KeyType: HASH
+        - AttributeName: timestamp       # Sort key – ISO-8601 string
+          KeyType: RANGE
+      TimeToLiveSpecification:
+        AttributeName: ttl
+        Enabled: true                    # Expire old items automatically (7 days)
+
+  # -------------------------------------------------------------------------
+  # SQS – dead-letter queue (for failed messages)
+  # -------------------------------------------------------------------------
+  SensorDLQ:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: IrrigationSensorDLQ
+      MessageRetentionPeriod: 1209600    # 14 days
+
+  # -------------------------------------------------------------------------
+  # SQS – main sensor ingestion queue (scalability buffer)
+  # -------------------------------------------------------------------------
+  SensorQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: IrrigationSensorQueue
+      VisibilityTimeout: 60
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt SensorDLQ.Arn
+        maxReceiveCount: 3
+
+  # -------------------------------------------------------------------------
+  # API Gateway (REST)
+  # -------------------------------------------------------------------------
+  SensorApi:
+    Type: AWS::Serverless::Api
+    Properties:
+      Name: IrrigationSensorApi
+      StageName: prod
+      Cors:
+        AllowMethods: "'GET,POST,OPTIONS'"
+        AllowHeaders: "'Content-Type,X-Amz-Date,Authorization'"
+        AllowOrigin:  "'*'"
+
+  # -------------------------------------------------------------------------
+  # Lambda 1 – Ingest
+  #   Triggered by: API Gateway  POST /sensor
+  #   Action:       Validates payload, puts message on SQS
+  # -------------------------------------------------------------------------
+  IngestFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: IrrigationIngest
+      CodeUri: lambda/
+      Handler: ingest.handler
+      Description: "Receives sensor readings from fog node and queues them"
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: sqs:SendMessage
+              Resource: !GetAtt SensorQueue.Arn
+      Events:
+        IngestApi:
+          Type: Api
+          Properties:
+            RestApiId: !Ref SensorApi
+            Path: /sensor
+            Method: POST
+
+  # -------------------------------------------------------------------------
+  # Lambda 2 – Processor
+  #   Triggered by: SQS (batch size 10, scales automatically)
+  #   Action:       Stores readings in DynamoDB
+  # -------------------------------------------------------------------------
+  ProcessorFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: IrrigationProcessor
+      CodeUri: lambda/
+      Handler: processor.handler
+      Description: "Processes queued sensor readings and stores in DynamoDB"
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:PutItem
+                - dynamodb:BatchWriteItem
+              Resource: !GetAtt SensorDataTable.Arn
+      Events:
+        SQSEvent:
+          Type: SQS
+          Properties:
+            Queue: !GetAtt SensorQueue.Arn
+            BatchSize: 10
+            FunctionResponseTypes:
+              - ReportBatchItemFailures   # Partial batch failure support
+
+  # -------------------------------------------------------------------------
+  # Lambda 3 – Dashboard API
+  #   Triggered by: API Gateway  GET /dashboard
+  #   Action:       Queries DynamoDB for last N readings per sensor type
+  # -------------------------------------------------------------------------
+  DashboardFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: IrrigationDashboard
+      CodeUri: lambda/
+      Handler: dashboard.handler
+      Description: "Returns recent sensor readings for the live dashboard"
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action:
+                - dynamodb:Query
+                - dynamodb:Scan
+              Resource: !GetAtt SensorDataTable.Arn
+      Events:
+        DashboardApi:
+          Type: Api
+          Properties:
+            RestApiId: !Ref SensorApi
+            Path: /dashboard
+            Method: GET
+
+  # -------------------------------------------------------------------------
+  # S3 – Static dashboard website
+  # -------------------------------------------------------------------------
+  DashboardBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub "irrigation-dashboard-${AWS::AccountId}"
+      WebsiteConfiguration:
+        IndexDocument: index.html
+        ErrorDocument: index.html
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls:       false
+        BlockPublicPolicy:     false
+        IgnorePublicAcls:      false
+        RestrictPublicBuckets: false
+
+  DashboardBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref DashboardBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: PublicReadGetObject
+            Effect: Allow
+            Principal: "*"
+            Action: s3:GetObject
+            Resource: !Sub "arn:aws:s3:::${DashboardBucket}/*"
+
+# ===========================================================================
+# Outputs
+# ===========================================================================
+Outputs:
+  ApiEndpoint:
+    Description: "API Gateway base URL"
+    Value: !Sub "https://${SensorApi}.execute-api.${AWS::Region}.amazonaws.com/prod"
+    Export:
+      Name: IrrigationApiEndpoint
+
+  DashboardBucketName:
+    Description: "S3 bucket name for the dashboard"
+    Value: !Ref DashboardBucket
+    Export:
+      Name: IrrigationDashboardBucket
+
+  DashboardUrl:
+    Description: "Public URL of the irrigation dashboard"
+    Value: !GetAtt DashboardBucket.WebsiteURL
+    Export:
+      Name: IrrigationDashboardUrl
+
+  SensorQueueUrl:
+    Description: "SQS queue URL"
+    Value: !Ref SensorQueue
+
+  DynamoTableName:
+    Description: "DynamoDB table name"
+    Value: !Ref SensorDataTable

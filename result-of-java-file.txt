@@ -1,0 +1,29 @@
+Starting Smart Irrigation Management Simulation...
+Creating cloudModule on device cloud
+Creating processingModule on device fog-node
+Creating sensorModule on device edge-device
+0.0 Submitted application smart-irrigation
+=========================================
+============== RESULTS ==================
+=========================================
+EXECUTION TIME : 266
+=========================================
+APPLICATION LOOP DELAYS
+=========================================
+[TEMPERATURE, sensorModule, processingModule, cloudModule, IRRIGATION_PUMP] ---> 43.437777777777555
+=========================================
+TUPLE CPU EXECUTION DELAY
+=========================================
+AIR_QUALITY ---> 4.5
+_SENSOR_TO_PROCESSING_ ---> 0.2777777777778283
+HUMIDITY ---> 4.5
+MOTION ---> 4.5
+TEMPERATURE ---> 4.5
+_PROCESSING_TO_CLOUD_ ---> 0.13888888888891415
+LIGHT ---> 4.5
+=========================================
+cloud : Energy Consumed = 315263.3765432204
+fog-node : Energy Consumed = 199935.90000000858
+edge-device : Energy Consumed = 199644.5
+Cost of execution in cloud = 54948.15555556575
+Total network usage = 27024.9

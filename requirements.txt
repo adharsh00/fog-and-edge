@@ -1,0 +1,2 @@
+# Smart Irrigation Fog Node Simulator - Python dependencies
+requests==2.31.0

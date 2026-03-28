@@ -1,0 +1,153 @@
+Development region: eu-west-1 (Ireland)
+Account ID: 843302972668
+Created IAM user with the following details:
+Name: AdminUser
+Password: Aws@1234
+Access Key ID: YOUR_AWS_ACCESS_KEY_ID
+Access Secret Key: YOUR_AWS_SECRET_ACCESS_KEY
+
+executed the following:
+.\deploy.ps1
+
+the above command has given the following output:
+============================================================
+  Smart Irrigation Management - AWS Deployment
+  Region  : eu-west-1
+  Account : 843302972668
+  Stack   : smart-irrigation-stack
+============================================================
+
+[1/6] Configuring AWS credentials...
+      Credentials set.
+[2/6] Ensuring SAM deployment S3 bucket exists...
+      Bucket already exists: sam-deploy-irrigation-843302972668
+[3/6] Packaging Lambda functions...
+Uploading to e0e176a0689b6af15861b40fee5928cd  3673 / 3673.0  (100.00%)
+Successfully packaged artifacts and wrote output template to file packaged.yaml.
+Execute the following command to deploy the packaged template
+aws cloudformation deploy --template-file F:\adharsh_fog\packaged.yaml --stack-name <YOUR STACK NAME>
+      Package complete.
+[4/6] Deploying stack to AWS CloudFormation...
+
+Waiting for changeset to be created..
+Waiting for stack create/update to complete
+Successfully created/updated stack - smart-irrigation-stack
+      Stack deployed.
+[5/6] Retrieving stack outputs...
+      API Endpoint     : https://2f4llkh7jf.execute-api.eu-west-1.amazonaws.com/prod
+      Dashboard Bucket : irrigation-dashboard-843302972668
+      Dashboard URL    : http://irrigation-dashboard-843302972668.s3-website-eu-west-1.amazonaws.com
+[6/6] Uploading dashboard and updating simulator config...
+upload: dashboard\index.html to s3://irrigation-dashboard-843302972668/index.html
+      Dashboard uploaded.
+
+============================================================
+  DEPLOYMENT COMPLETE
+============================================================
+
+  API Endpoint   : https://2f4llkh7jf.execute-api.eu-west-1.amazonaws.com/prod
+  Dashboard URL  : http://irrigation-dashboard-843302972668.s3-website-eu-west-1.amazonaws.com
+
+  To start the fog node simulator, run:
+    pip install -r requirements.txt
+    python fog_node_simulator.py
+
+  To test the ingest endpoint manually:
+    Invoke-RestMethod -Method POST `
+      -Uri "https://2f4llkh7jf.execute-api.eu-west-1.amazonaws.com/prod/sensor" `
+      -ContentType "application/json" `
+      -Body '{"sensor_type":"TEMPERATURE","value":28.5,"unit":"Celsius","timestamp":"2026-03-27T22:46:40Z","fog_node_id":"fog-node-1"}'
+
+executed the following:
+python fog_node_simulator.py
+
+the above command has given the following output:
+=================================================================
+   Smart Irrigation Management - Fog Node Simulator
+=================================================================
+   Fog Node ID  : fog-node-irrigation-1
+   Location     : field-zone-1
+   API Endpoint : https://2f4llkh7jf.execute-api.eu-west-1.amazonaws.com/prod
+   Sensors      : TEMPERATURE, HUMIDITY, AIR_QUALITY, MOTION, LIGHT
+   Duration     : forever
+=================================================================
+[FOG NODE] Sensor started : TEMPERATURE   (every 5s)
+[FOG NODE] Sensor started : HUMIDITY      (every 5s)
+[FOG NODE] Sensor started : AIR_QUALITY   (every 10s)
+[FOG NODE] Sensor started : MOTION        (every 3s)
+[FOG NODE] Sensor started : LIGHT         (every 5s)
+  [2026-03-27T17:18:59] AIR_QUALITY :      60.64  AQI       -> OK
+  [2026-03-27T17:18:59] LIGHT       :      34.98  Lux       -> OK
+  [2026-03-27T17:18:59] MOTION      :          0  Boolean   -> OK
+  [2026-03-27T17:18:59] HUMIDITY    :      70.28  Percent   -> OK
+  [2026-03-27T17:18:59] TEMPERATURE :      29.42  Celsius   -> OK
+  [2026-03-27T17:19:04] MOTION      :          1  Boolean   -> OK
+  [2026-03-27T17:19:06] HUMIDITY    :       68.1  Percent   -> OK
+  [2026-03-27T17:19:06] LIGHT       :      38.32  Lux       -> OK
+  [2026-03-27T17:19:06] TEMPERATURE :      18.75  Celsius   -> OK
+  [2026-03-27T17:19:08] MOTION      :          1  Boolean   -> OK
+  [2026-03-27T17:19:11] AIR_QUALITY :      77.14  AQI       -> OK
+  [2026-03-27T17:19:12] MOTION      :          1  Boolean   -> OK
+  [2026-03-27T17:19:12] HUMIDITY    :      49.31  Percent   -> OK
+  [2026-03-27T17:19:12] LIGHT       :      89.37  Lux       -> OK
+  [2026-03-27T17:19:12] TEMPERATURE :      29.11  Celsius   -> OK
+  [2026-03-27T17:19:16] MOTION      :          0  Boolean   -> OK
+  [2026-03-27T17:19:18] HUMIDITY    :       57.9  Percent   -> OK
+  [2026-03-27T17:19:18] LIGHT       :      39.97  Lux       -> OK
+  [2026-03-27T17:19:18] TEMPERATURE :       41.5  Celsius   -> OK
+  [2026-03-27T17:19:19] MOTION      :          0  Boolean   -> OK
+  [2026-03-27T17:19:22] AIR_QUALITY :     153.97  AQI       -> OK
+  [2026-03-27T17:19:23] MOTION      :          0  Boolean   -> OK
+  [2026-03-27T17:19:24] HUMIDITY    :      60.66  Percent   -> OK
+  [2026-03-27T17:19:24] LIGHT       :      69.11  Lux       -> OK
+  [2026-03-27T17:19:24] TEMPERATURE :       24.3  Celsius   -> OK
+  [2026-03-27T17:19:27] MOTION      :          0  Boolean   -> OK
+  [2026-03-27T17:19:29] HUMIDITY    :      54.01  Percent   -> OK
+  [2026-03-27T17:19:30] LIGHT       :      53.55  Lux       -> OK
+  [2026-03-27T17:19:30] TEMPERATURE :      33.12  Celsius   -> OK
+  [2026-03-27T17:19:31] MOTION      :          0  Boolean   -> OK
+  [2026-03-27T17:19:33] AIR_QUALITY :      93.12  AQI       -> OK
+  [2026-03-27T17:19:35] MOTION      :          1  Boolean   -> OK
+  [2026-03-27T17:19:35] LIGHT       :      47.61  Lux       -> OK
+  [2026-03-27T17:19:35] HUMIDITY    :       64.3  Percent   -> OK
+  [2026-03-27T17:19:35] TEMPERATURE :      32.71  Celsius   -> OK
+  [2026-03-27T17:19:38] MOTION      :          0  Boolean   -> OK
+  [2026-03-27T17:19:41] TEMPERATURE :      31.84  Celsius   -> OK
+  [2026-03-27T17:19:41] LIGHT       :      61.71  Lux       -> OK
+  [2026-03-27T17:19:41] HUMIDITY    :      71.05  Percent   -> OK
+  [2026-03-27T17:19:42] MOTION      :          0  Boolean   -> OK
+  [2026-03-27T17:19:44] AIR_QUALITY :      40.32  AQI       -> OK
+  [2026-03-27T17:19:46] MOTION      :          0  Boolean   -> OK
+  [2026-03-27T17:19:47] LIGHT       :       2.39  Lux       -> OK
+  [2026-03-27T17:19:47] HUMIDITY    :      53.92  Percent   -> OK
+  [2026-03-27T17:19:47] TEMPERATURE :      19.76  Celsius   -> OK
+  [2026-03-27T17:19:49] MOTION      :          1  Boolean   -> OK
+  [2026-03-27T17:19:52] LIGHT       :      86.82  Lux       -> OK
+  [2026-03-27T17:19:52] HUMIDITY    :      65.66  Percent   -> OK
+  [2026-03-27T17:19:52] TEMPERATURE :      25.69  Celsius   -> OK
+  [2026-03-27T17:19:53] MOTION      :          1  Boolean   -> OK
+  [2026-03-27T17:19:54] AIR_QUALITY :      72.64  AQI       -> OK
+  [2026-03-27T17:19:57] MOTION      :          0  Boolean   -> OK
+  [2026-03-27T17:19:58] HUMIDITY    :      58.65  Percent   -> OK
+  [2026-03-27T17:19:58] LIGHT       :       0.92  Lux       -> OK
+  [2026-03-27T17:19:58] TEMPERATURE :       32.8  Celsius   -> OK
+  [2026-03-27T17:20:00] MOTION      :          0  Boolean   -> OK
+  [2026-03-27T17:20:04] TEMPERATURE :      26.02  Celsius   -> OK
+  [2026-03-27T17:20:04] MOTION      :          1  Boolean   -> OK
+  [2026-03-27T17:20:04] HUMIDITY    :       46.3  Percent   -> OK
+  [2026-03-27T17:20:04] LIGHT       :      67.79  Lux       -> OK
+  [2026-03-27T17:20:05] AIR_QUALITY :      33.37  AQI       -> OK
+  [2026-03-27T17:20:07] MOTION      :          1  Boolean   -> OK
+  [2026-03-27T17:20:09] TEMPERATURE :      31.58  Celsius   -> OK
+  [2026-03-27T17:20:10] HUMIDITY    :      54.32  Percent   -> OK
+  [2026-03-27T17:20:10] LIGHT       :      48.27  Lux       -> OK
+  [2026-03-27T17:20:11] MOTION      :          1  Boolean   -> OK
+  [2026-03-27T17:20:14] MOTION      :          0  Boolean   -> OK
+  [2026-03-27T17:20:15] TEMPERATURE :      27.69  Celsius   -> OK
+  [2026-03-27T17:20:15] HUMIDITY    :      54.28  Percent   -> OK
+  [2026-03-27T17:20:15] LIGHT       :      39.53  Lux       -> OK
+  [2026-03-27T17:20:15] AIR_QUALITY :     128.56  AQI       -> OK
+  [2026-03-27T17:20:18] MOTION      :          1  Boolean   -> OK
+
+  Donot close the python script and visit the following url:
+  http://irrigation-dashboard-843302972668.s3-website-eu-west-1.amazonaws.com/
